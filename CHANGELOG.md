@@ -1,6 +1,9 @@
 # Changelog
 
 All notable changes to Claude Code notify are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+## [Unreleased]
+
+- `claude-notify test --attention` sends the test ping as a needs-you notification (`Priority: high` on ntfy, priority `1` on Pushover, and the needs-you terminal sequence) with `Test (needs you) from claude-notify <version> in <project>` so you can verify high-priority delivery from the command line, with or without `--channel <name>`.
 
 ## [1.2.0] - 2026-12-05
 

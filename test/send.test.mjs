@@ -184,6 +184,22 @@ test("sendAll sends through every web channel at once and ignores the terminal c
   }
 });
 
+test("sendAll forwards kind=attention vs kind=finished priorities to ntfy and pushover", async () => {
+  const srv = await captureServer();
+  try {
+    const cfg = normalizeConfig({
+      ntfy: { topic: "t", url: srv.url },
+      pushover: { token: "app-token", user: "user-key", url: `${srv.url}/pushover` },
+    });
+    const attnMsg = { title: "Claude Code", body: "Test (needs you) from claude-notify", detail: "" };
+    await sendAll(payload({ event: "Test", kind: "attention", channels: ["ntfy", "pushover"], local: attnMsg, remote: attnMsg }), cfg, { timeoutMs: 3000 });
+    assert.equal(srv.hits.find((h) => h.url === "/t").headers.priority, "high");
+    assert.equal(new URLSearchParams(srv.hits.find((h) => h.url === "/pushover").body).get("priority"), "1");
+  } finally {
+    await srv.close();
+  }
+});
+
 // --- failures --------------------------------------------------------------------------------------
 
 test("an error status is reported with its code and the start of the reply, never the URL", async () => {

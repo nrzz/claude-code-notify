@@ -478,3 +478,59 @@ test("test with a muted project or quiet hours still sends: it is a test", async
     assert.equal(srv.hits.length, 1);
   }).finally(() => srv.close());
 });
+test("test --attention sends a needs-you notification with high priority and distinct text", async () => {
+  const srv = await captureServer();
+  await withBox(async (box) => {
+    box.config({
+      ntfy: { topic: "t", url: srv.url },
+      pushover: { token: "app-token", user: "user-key", url: `${srv.url}/pushover` },
+    });
+
+    const plain = await box.cliAsync(["test"]);
+    assert.equal(plain.status, 0, plain.out);
+    const plainNtfy = srv.hits.find((h) => h.url === "/t");
+    const plainPush = srv.hits.find((h) => h.url === "/pushover");
+    assert.equal(plainNtfy.headers.priority, "default");
+    assert.match(plainNtfy.body, /^Test from claude-notify .* in myproj$/);
+    assert.equal(new URLSearchParams(plainPush.body).get("priority"), "0");
+    assert.match(new URLSearchParams(plainPush.body).get("message"), /^Test from claude-notify .* in myproj$/);
+
+    srv.hits.length = 0;
+
+    const attn = await box.cliAsync(["test", "--attention"]);
+    assert.equal(attn.status, 0, attn.out);
+    const attnNtfy = srv.hits.find((h) => h.url === "/t");
+    const attnPush = srv.hits.find((h) => h.url === "/pushover");
+    assert.equal(attnNtfy.headers.priority, "high");
+    assert.match(attnNtfy.body, /^Test \(needs you\) from claude-notify .* in myproj$/);
+    assert.equal(new URLSearchParams(attnPush.body).get("priority"), "1");
+    assert.match(new URLSearchParams(attnPush.body).get("message"), /^Test \(needs you\) from claude-notify .* in myproj$/);
+  }).finally(() => srv.close());
+});
+
+test("test --attention works together with --channel and terminal title mode", async () => {
+  const srv = await captureServer();
+  await withBox(async (box) => {
+    box.config({
+      ntfy: { topic: "t", url: srv.url },
+      pushover: { token: "app-token", user: "user-key", url: `${srv.url}/pushover` },
+      terminal: "title",
+    });
+
+    const r = await box.cliAsync(["test", "--attention", "--channel", "pushover"]);
+    assert.equal(r.status, 0, r.out);
+    assert.equal(srv.hits.length, 1);
+    assert.equal(srv.hits[0].url, "/pushover");
+    assert.equal(new URLSearchParams(srv.hits[0].body).get("priority"), "1");
+
+    const written = [];
+    const code = await main(["test", "--attention", "--channel", "terminal"], {
+      env: box.env,
+      cwd: box.proj,
+      io: { log: () => {}, error: () => {}, stdout: { isTTY: true, write: (s) => written.push(s) } },
+    });
+    assert.equal(code, 0);
+    assert.equal(written.join(""), "\x1b]2;! Claude: myproj\x07");
+  }).finally(() => srv.close());
+});
+
