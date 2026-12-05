@@ -119,7 +119,46 @@ function cmdMute(on, { cwd, env, io }) {
 // test
 // ---------------------------------------------------------------------------------------------
 
-async function cmdTest(args, { cwd, env, io }) {
+const TEST_USAGE = "Usage: claude-notify test [--attention] [--channel <name>]";
+
+function parseTestArgs(argv) {
+  const options = { attention: false, help: false, channel: undefined };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    const separator = arg.indexOf("=");
+    const flag = separator < 0 ? arg : arg.slice(0, separator);
+    const value = separator < 0 ? undefined : arg.slice(separator + 1);
+    switch (flag) {
+      case "--attention":
+      case "--help":
+      case "-h":
+        if (value !== undefined) throw new Error(`${flag} does not take a value.`);
+        if (flag === "--attention") options.attention = true;
+        else options.help = true;
+        break;
+      case "--channel": {
+        const next = argv[i + 1];
+        const channel = value ?? (next && !next.startsWith("-") ? argv[++i] : undefined);
+        if (!channel) throw new Error(`--channel requires a name. Channels: ${CHANNELS.join(", ")}.`);
+        if (!CHANNELS.includes(channel.toLowerCase())) {
+          throw new Error(`Unknown channel "${channel}". Channels: ${CHANNELS.join(", ")}`);
+        }
+        options.channel = channel.toLowerCase();
+        break;
+      }
+      default:
+        throw new Error(arg.startsWith("-") ? `Unknown option "${flag}" for test.` : `Unexpected argument "${arg}" for test.`);
+    }
+  }
+  return options;
+}
+
+async function cmdTest(argv, { cwd, env, io }) {
+  let options;
+  try { options = parseTestArgs(argv); }
+  catch (error) { io.error(`${error.message} ${TEST_USAGE}`); return 1; }
+  const { attention, help, channel } = options;
+  if (help) { io.log(HELP); return 0; }
   const user = readUserConfig(env);
   if (user.status === "invalid") {
     io.error(`${user.file} is not valid JSON, so there is nothing to test yet. Fix the file (or delete it).`);
@@ -127,13 +166,10 @@ async function cmdTest(args, { cwd, env, io }) {
   }
   const root = projectRoot(cwd);
   const cfg = effectiveConfig(user.data, readProjectConfig(root).data);
-  const wanted = args.flags.channel;
   let channels;
-  if (wanted === undefined || wanted === true) {
+  if (channel === undefined) {
     channels = enabledChannels(cfg);
   } else {
-    const name = String(wanted).toLowerCase();
-    if (!CHANNELS.includes(name)) { io.error(`Unknown channel "${wanted}". Channels: ${CHANNELS.join(", ")}`); return 1; }
     const missing = {
       ntfy: !cfg.ntfy.topic && "ntfy has no topic: claude-notify set ntfy.topic auto",
       pushover: (!cfg.pushover.token || !cfg.pushover.user) && "pushover needs both credentials: claude-notify set pushover.token <app-token> and claude-notify set pushover.user <user-key>",
@@ -141,13 +177,12 @@ async function cmdTest(args, { cwd, env, io }) {
       discord: !cfg.discord.url && "discord has no URL: claude-notify set discord.url <webhook url>",
       teams: !cfg.teams.url && "teams has no URL: claude-notify set teams.url <webhook url>",
       command: !cfg.command.length && "no command is set: claude-notify set command <program> [args]",
-    }[name];
+    }[channel];
     if (missing) { io.error(missing); return 1; }
-    channels = [name]; // named on purpose: tried even when it is switched off (desktop, terminal)
+    channels = [channel]; // named on purpose: tried even when it is switched off (desktop, terminal)
   }
   if (!channels.length) { io.error("No channel is enabled."); return 1; }
 
-  const attention = args.flags.attention === true;
   const kind = attention ? "attention" : "finished";
   const project = projectName({ cwd, root, name: cfg.name });
   const body = attention
@@ -280,13 +315,14 @@ function cmdStatus({ cwd, env, io }) {
 
 export async function main(argv, { cwd = process.cwd(), env = process.env, io = consoleIO } = {}) {
   const [name, ...rest] = argv;
-  const args = parseArgs(rest);
   if (!name || name === "help" || name === "--help" || name === "-h") { io.log(HELP); return 0; }
   if (name === "--version" || name === "version" || name === "-v") { io.log(VERSION); return 0; }
-  if (args.flags.help) { io.log(HELP); return 0; }
   const ctx = { cwd, env, io };
-  const scope = scopeOf(args.flags);
   try {
+    if (name === "test") return await cmdTest(rest, ctx);
+    const args = parseArgs(rest);
+    if (args.flags.help) { io.log(HELP); return 0; }
+    const scope = scopeOf(args.flags);
     switch (name) {
       case "init":
       case "uninstall": {
@@ -294,7 +330,6 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, io = 
         const opts = { scope, cwd, env, dryRun: args.flags["dry-run"] === true, force: args.flags.force === true, purge: args.flags.purge === true };
         return name === "init" ? install(opts, io) : uninstall(opts, io);
       }
-      case "test": return await cmdTest(args, ctx);
       case "set": return cmdSet(args, ctx);
       case "status": return cmdStatus(ctx);
       case "mute": return cmdMute(true, ctx);

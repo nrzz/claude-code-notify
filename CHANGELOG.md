@@ -2,6 +2,10 @@
 
 All notable changes to Claude Code notify are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- `claude-notify test` rejects unknown arguments and invalid flag values before sending a notification.
+
 ## [1.3.0] - 2026-12-05
 
 - `claude-notify test --attention` sends the test as a needs-you notification, the kind Claude Code sends when it waits for a permission or an answer, so the ping that matters most can be heard once before you rely on it. Each channel gets what it gets for a real one: ntfy `Priority: high` and Pushover priority `1` (unless `ntfy.priority` or `pushover.priority` sets another), and the terminal's sequence of the needs-you kind. Its text is `Test (needs you) from claude-notify <version> in <project>`, so the two tests can be told apart on a phone. It works with and without `--channel <name>`, and like the plain test it is sent in quiet hours too. Without the flag nothing changes.

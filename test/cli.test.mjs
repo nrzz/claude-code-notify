@@ -29,7 +29,7 @@ test("--version prints the package version", async () => {
 
 test("--help and no arguments print the commands", async () => {
   await withBox((box) => {
-    for (const args of [["--help"], ["help"], [], ["-h"], ["set", "--help"]]) {
+    for (const args of [["--help"], ["help"], [], ["-h"], ["test", "-h"], ["set", "--help"]]) {
       const r = box.cli(args);
       assert.equal(r.status, 0, args.join(" "));
       for (const word of ["init", "uninstall", "test", "status", "set", "mute", "unmute", "ntfy.topic", "slack.url", "quiet"]) assert.ok(r.stdout.includes(word), `${word} in help for ${args.join(" ")}`);
@@ -517,11 +517,14 @@ test("test --attention works together with --channel and terminal title mode", a
       terminal: "title",
     });
 
-    const r = await box.cliAsync(["test", "--attention", "--channel", "pushover"]);
-    assert.equal(r.status, 0, r.out);
-    assert.equal(srv.hits.length, 1);
-    assert.equal(srv.hits[0].url, "/pushover");
-    assert.equal(new URLSearchParams(srv.hits[0].body).get("priority"), "1");
+    for (const args of [["--attention", "--channel", "pushover"], ["--channel", "pushover", "--attention"], ["--channel=pushover", "--attention"]]) {
+      srv.hits.length = 0;
+      const r = await box.cliAsync(["test", ...args]);
+      assert.equal(r.status, 0, r.out);
+      assert.equal(srv.hits.length, 1);
+      assert.equal(srv.hits[0].url, "/pushover");
+      assert.equal(new URLSearchParams(srv.hits[0].body).get("priority"), "1");
+    }
 
     const written = [];
     const code = await main(["test", "--attention", "--channel", "terminal"], {
@@ -534,3 +537,38 @@ test("test --attention works together with --channel and terminal title mode", a
   }).finally(() => srv.close());
 });
 
+test("test rejects invalid arguments without sending a notification", async () => {
+  const srv = await captureServer();
+  await withBox(async (box) => {
+    box.config({ terminal: "title", ntfy: { topic: "t", url: srv.url } });
+    const cases = [
+      [["--atention"], /Unknown option "--atention"/],
+      [["--attention=yes"], /--attention does not take a value/],
+      [["--attention=false", "--attention"], /--attention does not take a value/],
+      [["--channel"], /--channel requires a name.*Channels:.*ntfy/],
+      [["--channel="], /--channel requires a name.*Channels:.*ntfy/],
+      [["--channel", "nope"], /Unknown channel "nope"/],
+      [["--channel", "--attention"], /--channel requires a name.*Channels:.*ntfy/],
+      [["now"], /Unexpected argument "now"/],
+      [["-x"], /Unknown option "-x"/],
+      [["--atention", "--help"], /Unknown option "--atention"/],
+    ];
+    for (const [args, error] of cases) {
+      srv.hits.length = 0;
+      const written = [];
+      const output = [];
+      const errors = [];
+      const code = await main(["test", ...args], {
+        env: box.env,
+        cwd: box.proj,
+        io: { log: (s) => output.push(s), error: (s) => errors.push(s), stdout: { isTTY: true, write: (s) => written.push(s) } },
+      });
+      assert.equal(code, 1, args.join(" "));
+      assert.match(errors.join("\n"), error);
+      assert.match(errors.join("\n"), /Usage: claude-notify test \[--attention\] \[--channel <name>\]/);
+      assert.deepEqual(output, []);
+      assert.deepEqual(written, []);
+      assert.deepEqual(srv.hits, []);
+    }
+  }).finally(() => srv.close());
+});
