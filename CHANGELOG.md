@@ -2,6 +2,10 @@
 
 All notable changes to Claude Code notify are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- `claude-notify mute`, `unmute` and `status` refuse any flag other than `--help` (`-h`) and any extra word before changing settings or printing status. Each is named on stderr with the command's usage line and exit code 1 (for example, `status --json`).
+
 ## [1.3.1] - 2026-12-07
 
 - `claude-notify test` refuses what it does not know before it sends anything: a flag other than `--attention`, `--channel` and `--help` (`test --atention`), `--attention` with a value (`test --attention=yes`), `--channel` without a name, and a word that is not a flag (`test now`). Each is named on stderr with the usage line, and the exit code is 1. Before, each was ignored and the plain test went out with exit code 0, so a typing mistake in `--attention` sent the quiet kind without a word. `test`, `test --attention`, `test --channel <name>` and both flags together, in either order, work as before. Only `test` changed; the other commands are as loose as they were.

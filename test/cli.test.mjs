@@ -572,3 +572,38 @@ test("test rejects invalid arguments without sending a notification", async () =
     }
   }).finally(() => srv.close());
 });
+
+test("mute, unmute and status reject flags and words they do not know", async () => {
+  await withBox((box) => {
+    box.config({ desktop: true, mutedProjects: [box.proj] });
+    const before = fs.readFileSync(box.configFile);
+    for (const cmd of ["mute", "unmute", "status"]) {
+      const cases = [
+        [["--json"], `Unknown option "--json" for ${cmd}.`],
+        [["--attention"], `Unknown option "--attention" for ${cmd}.`],
+        [["--json=1"], `Unknown option "--json" for ${cmd}.`],
+        [["-x"], `Unknown option "-x" for ${cmd}.`],
+        [["--help=yes"], `--help does not take a value.`],
+        [["now"], `Unexpected argument "now" for ${cmd}.`],
+        [["--json", "--help"], `Unknown option "--json" for ${cmd}.`],
+      ];
+      for (const [args, message] of cases) {
+        const r = box.cli([cmd, ...args]);
+        assert.equal(r.status, 1, `${cmd} ${args.join(" ")}`);
+        assert.equal(r.stdout, "", `${cmd} ${args.join(" ")}`);
+        assert.equal(r.stderr.trim(), `${message} Usage: claude-notify ${cmd}`, `${cmd} ${args.join(" ")}`);
+        if (cmd !== "status") assert.deepEqual(fs.readFileSync(box.configFile), before, `${cmd} ${args.join(" ")} left settings untouched`);
+      }
+      for (const helpFlag of ["--help", "-h"]) {
+        const r = box.cli([cmd, helpFlag]);
+        assert.equal(r.status, 0, `${cmd} ${helpFlag}`);
+        assert.ok(r.stdout.includes("claude-notify status"), `${cmd} ${helpFlag}`);
+        assert.equal(r.stderr, "", `${cmd} ${helpFlag}`);
+      }
+    }
+    assert.deepEqual(fs.readFileSync(box.configFile), before);
+    assert.equal(box.cli(["status"]).status, 0);
+    assert.equal(box.cli(["unmute"]).status, 0);
+    assert.equal(box.cli(["mute"]).status, 0);
+  });
+});

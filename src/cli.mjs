@@ -313,6 +313,22 @@ function cmdStatus({ cwd, env, io }) {
 // entry
 // ---------------------------------------------------------------------------------------------
 
+function parseNoArgs(name, argv) {
+  let help = false;
+  for (const arg of argv) {
+    const separator = arg.indexOf("=");
+    const flag = separator < 0 ? arg : arg.slice(0, separator);
+    const value = separator < 0 ? undefined : arg.slice(separator + 1);
+    if (flag === "--help" || flag === "-h") {
+      if (value !== undefined) throw new Error(`${flag} does not take a value.`);
+      help = true;
+    } else {
+      throw new Error(arg.startsWith("-") ? `Unknown option "${flag}" for ${name}.` : `Unexpected argument "${arg}" for ${name}.`);
+    }
+  }
+  return { help };
+}
+
 export async function main(argv, { cwd = process.cwd(), env = process.env, io = consoleIO } = {}) {
   const [name, ...rest] = argv;
   if (!name || name === "help" || name === "--help" || name === "-h") { io.log(HELP); return 0; }
@@ -320,6 +336,14 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, io = 
   const ctx = { cwd, env, io };
   try {
     if (name === "test") return await cmdTest(rest, ctx);
+    if (name === "status" || name === "mute" || name === "unmute") {
+      let options;
+      try { options = parseNoArgs(name, rest); }
+      catch (error) { io.error(`${error.message} Usage: claude-notify ${name}`); return 1; }
+      if (options.help) { io.log(HELP); return 0; }
+      if (name === "status") return cmdStatus(ctx);
+      return cmdMute(name === "mute", ctx);
+    }
     const args = parseArgs(rest);
     if (args.flags.help) { io.log(HELP); return 0; }
     const scope = scopeOf(args.flags);
